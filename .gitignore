@@ -1,0 +1,44 @@
+# Rust
+rust-agent/target/
+rust-agent/Cargo.lock
+**/*.rs.bk
+*.pdb
+
+# Go
+go-collector/collector
+go-collector/go.sum
+
+# Docker
+*.log
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Monitoring data (don't commit persistent data)
+monitoring/grafana-data/
+monitoring/prometheus-data/
+monitoring/alertmanager-data/
+
+# Environment files
+.env
+.env.local
+
+# Temporary files
+*.tmp
+tmp/
+temp/

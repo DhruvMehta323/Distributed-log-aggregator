@@ -1,0 +1,136 @@
+version: '3.8'
+
+services:
+  # Redis - Message broker for log streaming
+  redis:
+    image: redis:7-alpine
+    container_name: log-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - log-network
+
+  # PostgreSQL - Long-term log storage
+  postgres:
+    image: postgres:15-alpine
+    container_name: log-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: logs
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - log-network
+
+  # Go Central Collector - Receives and stores logs
+  collector:
+    build:
+      context: ./go-collector
+      dockerfile: Dockerfile
+    container_name: log-collector
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      POSTGRES_URL: postgres://postgres:postgres@postgres:5432/logs?sslmode=disable
+      REDIS_CHANNEL: log-stream
+    ports:
+      - "8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - log-network
+    restart: unless-stopped
+
+  # Rust Log Agent - Simulates microservice #1
+  agent-service-1:
+    build:
+      context: ./rust-agent
+      dockerfile: Dockerfile
+    container_name: log-agent-1
+    environment:
+      RUST_LOG: info
+    command: 
+      - "--service-name"
+      - "user-service"
+      - "--redis-url"
+      - "redis://redis:6379"
+      - "--channel"
+      - "log-stream"
+      - "--logs-per-second"
+      - "20"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - log-network
+    restart: unless-stopped
+
+  # Rust Log Agent - Simulates microservice #2
+  agent-service-2:
+    build:
+      context: ./rust-agent
+      dockerfile: Dockerfile
+    container_name: log-agent-2
+    environment:
+      RUST_LOG: info
+    command:
+      - "--service-name"
+      - "payment-service"
+      - "--redis-url"
+      - "redis://redis:6379"
+      - "--channel"
+      - "log-stream"
+      - "--logs-per-second"
+      - "15"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - log-network
+    restart: unless-stopped
+
+  # Rust Log Agent - Simulates microservice #3
+  agent-service-3:
+    build:
+      context: ./rust-agent
+      dockerfile: Dockerfile
+    container_name: log-agent-3
+    environment:
+      RUST_LOG: info
+    command:
+      - "--service-name"
+      - "notification-service"
+      - "--redis-url"
+      - "redis://redis:6379"
+      - "--channel"
+      - "log-stream"
+      - "--logs-per-second"
+      - "10"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - log-network
+    restart: unless-stopped
+
+networks:
+  log-network:
+    driver: bridge
+
+volumes:
+  postgres-data:

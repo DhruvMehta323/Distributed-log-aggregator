@@ -1,0 +1,72 @@
+global:
+  resolve_timeout: 5m
+  # Slack webhook URL (replace with your own)
+  slack_api_url: 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK'
+
+# Email configuration (optional)
+# smtp_smarthost: 'smtp.gmail.com:587'
+# smtp_from: 'alerts@yourdomain.com'
+# smtp_auth_username: 'your-email@gmail.com'
+# smtp_auth_password: 'your-app-password'
+
+# Define alert routing
+route:
+  group_by: ['alertname', 'cluster', 'service']
+  group_wait: 10s
+  group_interval: 10s
+  repeat_interval: 12h
+  receiver: 'default'
+  routes:
+    # Critical alerts go to multiple receivers
+    - match:
+        severity: critical
+      receiver: 'critical-alerts'
+      continue: true
+    
+    # Warning alerts
+    - match:
+        severity: warning
+      receiver: 'warning-alerts'
+
+# Define receivers
+receivers:
+  # Default receiver - logs to console
+  - name: 'default'
+    webhook_configs:
+      - url: 'http://localhost:5001/'
+
+  # Critical alerts - Slack + Email
+  - name: 'critical-alerts'
+    slack_configs:
+      - channel: '#alerts-critical'
+        title: '🚨 Critical Alert'
+        text: '{{ range .Alerts }}{{ .Annotations.summary }}\n{{ .Annotations.description }}\n{{ end }}'
+        send_resolved: true
+    # Uncomment for email alerts
+    # email_configs:
+    #   - to: 'oncall@yourdomain.com'
+    #     headers:
+    #       subject: 'CRITICAL: {{ .GroupLabels.alertname }}'
+
+  # Warning alerts - Slack only
+  - name: 'warning-alerts'
+    slack_configs:
+      - channel: '#alerts-warning'
+        title: '⚠️  Warning Alert'
+        text: '{{ range .Alerts }}{{ .Annotations.summary }}\n{{ .Annotations.description }}\n{{ end }}'
+        send_resolved: true
+
+# Inhibition rules - prevent duplicate alerts
+inhibit_rules:
+  # If collector is down, don't alert on buffer issues
+  - source_match:
+      alertname: 'CollectorDown'
+    target_match:
+      alertname: 'BufferFillup'
+    equal: ['instance']
+  
+  # If Redis is down, don't alert on low processing rate
+  - source_match:
+      alertname: 'RedisDown'
+    target_match:
+      alertname: 'LowLogProcessingRate'

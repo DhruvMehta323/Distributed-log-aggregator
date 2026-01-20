@@ -1,0 +1,86 @@
+version: '3.8'
+
+# Development docker-compose with hot reload and debug tools
+# Usage: docker-compose -f docker/docker-compose.dev.yml up
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: log-redis-dev
+    ports:
+      - "6379:6379"
+    command: redis-server --save "" --appendonly no  # Disable persistence for dev
+    networks:
+      - log-network-dev
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: log-postgres-dev
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: logs
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-dev-data:/var/lib/postgresql/data
+      # Mount init scripts
+      - ../monitoring/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - log-network-dev
+
+  # PgAdmin for database management
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: log-pgadmin-dev
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    networks:
+      - log-network-dev
+    depends_on:
+      - postgres
+
+  # Redis Commander for Redis management
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: log-redis-commander-dev
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    ports:
+      - "8081:8081"
+    networks:
+      - log-network-dev
+    depends_on:
+      - redis
+
+  # Collector with hot reload (requires local Go installation)
+  # Comment this out if running collector locally
+  # collector-dev:
+  #   build:
+  #     context: ../go-collector
+  #     dockerfile: Dockerfile
+  #   container_name: log-collector-dev
+  #   environment:
+  #     REDIS_URL: redis://redis:6379/0
+  #     POSTGRES_URL: postgres://postgres:postgres@postgres:5432/logs?sslmode=disable
+  #     REDIS_CHANNEL: log-stream
+  #   ports:
+  #     - "8080:8080"
+  #   volumes:
+  #     # Mount source for hot reload
+  #     - ../go-collector:/app
+  #   networks:
+  #     - log-network-dev
+  #   depends_on:
+  #     - redis
+  #     - postgres
+
+networks:
+  log-network-dev:
+    driver: bridge
+
+volumes:
+  postgres-dev-data:

@@ -1,0 +1,40 @@
+[package]
+name = "log-agent"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+redis = { version = "0.26", features = ["tokio-comp", "connection-manager"] }
+
+# Async runtime - industry standard for Rust async
+tokio = { version = "1.35", features = ["full"] }
+
+# JSON serialization/deserialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# For generating unique IDs
+uuid = { version = "1.8", features = ["v4", "serde"] }
+
+# Logging framework
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Error handling
+anyhow = "1.0"
+
+# For reading environment variables
+dotenv = "0.15"
+
+# Time utilities
+chrono = { version = "0.4", features = ["serde"] }
+
+# File watching for log files
+notify = "6.1"
+
+# For parsing command line arguments
+clap = { version = "4.4", features = ["derive"] }
+
+hostname = "0.3"
+
+rand = { version = "0.8", features = ["std"] }

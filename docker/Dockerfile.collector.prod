@@ -1,0 +1,53 @@
+# Production-optimized Dockerfile for Go Collector
+# Features: Multi-stage build, minimal image, security hardening
+
+# Stage 1: Build
+FROM golang:1.21-alpine AS builder
+
+# Install build dependencies
+RUN apk add --no-cache git ca-certificates tzdata
+
+# Create build directory
+WORKDIR /build
+
+# Copy go mod files for dependency caching
+COPY go.mod go.sum ./
+RUN go mod download
+RUN go mod verify
+
+# Copy source code
+COPY *.go ./
+
+# Build with optimizations
+# -ldflags="-s -w" strips debug information for smaller binary
+# CGO_ENABLED=0 for static binary (no external dependencies)
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+    -ldflags="-s -w -X main.version=$(git describe --tags --always --dirty) -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    -a -installsuffix cgo \
+    -o collector .
+
+# Stage 2: Runtime
+FROM scratch
+
+# Copy CA certificates for HTTPS
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+
+# Copy timezone data
+COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
+
+# Copy binary
+COPY --from=builder /build/collector /collector
+
+# Use non-root user (create minimal passwd file)
+COPY --from=builder /etc/passwd /etc/passwd
+USER nobody
+
+# Expose port
+EXPOSE 8080
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD ["/collector", "health"] || exit 1
+
+# Run
+ENTRYPOINT ["/collector"]

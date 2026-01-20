@@ -1,0 +1,51 @@
+# Production-optimized Dockerfile for Rust Agent
+# Features: Multi-stage build, minimal image, security hardening
+
+# Stage 1: Build
+FROM rust:latest as builder
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    musl-tools \
+    && rm -rf /var/lib/apt/lists/*
+
+# Add musl target for fully static binary
+RUN rustup target add x86_64-unknown-linux-musl
+
+# Create build directory
+WORKDIR /build
+
+# Copy manifests first for better layer caching
+COPY Cargo.toml Cargo.lock ./
+
+# Create dummy main to cache dependencies
+RUN mkdir src && \
+    echo "fn main() {}" > src/main.rs && \
+    cargo build --release --target x86_64-unknown-linux-musl && \
+    rm -rf src
+
+# Copy real source code
+COPY src ./src
+
+# Build for release with optimizations
+RUN cargo build --release --target x86_64-unknown-linux-musl
+
+# Strip binary to reduce size
+RUN strip target/x86_64-unknown-linux-musl/release/log-agent
+
+# Stage 2: Runtime (scratch for minimal image)
+FROM scratch
+
+# Copy CA certificates
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+
+# Copy binary
+COPY --from=builder /build/target/x86_64-unknown-linux-musl/release/log-agent /log-agent
+
+# Run as non-root
+USER 1000:1000
+
+# Entrypoint
+ENTRYPOINT ["/log-agent"]
